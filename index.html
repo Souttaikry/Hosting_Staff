@@ -9,7 +9,9 @@
 <link rel="stylesheet" href="Styles.css">
 </head>
 <body>
-<div class="stage"><div class="app"><aside class="side"><button class="up" id="sy2">Sync from database</button>
+<div class="stage"><div class="app"><aside class="side">
+<div class="brand"><span class="brand-mark">CG</span><span class="brand-copy"><strong>Creative Group</strong><small>STAFF PORTAL</small></span></div>
+<button class="up" id="sy2">Sync from database</button>
 <nav role="tablist">
 <button role="tab" aria-selected="true" data-t="att">Monthly attendance</button>
 <button role="tab" aria-selected="false" data-t="bal">Leave balance</button>
@@ -28,10 +30,11 @@
 </div>
 <div class="hero-badge"><span class="hero-mark">CG</span><span>Staff workspace</span></div>
 </header>
-<h3 class="h">QUICK ACCESS</h3><div class="sum" id="sum"></div>
-<h3 class="h">ALL STAFF</h3>
 <main>
 <section id="bal">
+<div class="section-heading"><h2>Leave overview</h2><p>Track annual leave balances across your team.</p></div>
+<h3 class="h">TEAM LEAVE SNAPSHOT</h3><div class="sum" id="sum"></div>
+<h3 class="h">LEAVE BALANCE BY STAFF</h3>
 <div class="row"><label>Leave year<select id="ly"><option value="2026">2026</option><option value="2027">2027</option></select></label></div>
 <div class="box scroll"><table id="tbl"></table></div>
 <p class="note">Edit any month cell (in days, halves allowed). Remaining = annual leave minus total taken for the selected year. Changes are saved to the database.</p>
@@ -40,6 +43,7 @@
 </section>
 
 <section id="chk">
+<div class="section-heading"><h2>Daily check-in</h2><p>Record a check-in and calculate any leave deduction.</p></div>
 <div class="box">
 <div class="row">
 <label>Staff<select id="who"></select></label>
@@ -66,6 +70,7 @@
 </section>
 
 <section id="leg">
+<div class="section-heading"><h2>Attendance color codes</h2><p>A quick guide to the attendance marks used in the calendar.</p></div>
 <div class="box lg" id="lgd"></div>
 </section>
 </main></div></div></div>
