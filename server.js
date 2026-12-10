@@ -482,18 +482,26 @@ async function fetchSheetAttendance(staffRows) {
     const year = Number(titleMatch[2]);
     if (!month || year < YEAR) return;
     const key = `${year}-${String(month).padStart(2, "0")}`;
-    const days = daysInMonth(year, month);
-    const sheetRows = staffRows.map(() => Array(days).fill("."));
-    const dateLabels = Array(days).fill(null);
     const dateHeaderRow = rows[titleIndex + 1] || [];
+    const dateLabels = [];
+    const dateColumns = [];
     for (let columnIndex = 6; columnIndex < dateHeaderRow.length; columnIndex += 1) {
       const sheetDay = Number(String(dateHeaderRow[columnIndex] || "").trim());
-      if (Number.isInteger(sheetDay) && sheetDay >= 1 && sheetDay <= days) {
+      if (Number.isInteger(sheetDay) && sheetDay >= 1) {
         dateLabels[sheetDay - 1] = sheetDay;
+        dateColumns[sheetDay - 1] = columnIndex;
       }
     }
+    const labeledDays = dateLabels.reduce((last, label, index) => label ? index + 1 : last, 0);
+    const days = labeledDays || daysInMonth(year, month);
+    const sheetRows = staffRows.map(() => Array(days).fill("."));
+    const normalizedDateLabels = Array(days).fill(null);
+    const weekdayRow = rows[titleIndex + 2] || [];
+    const sheetWeekdays = Array(days).fill("");
     for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
-      if (dateLabels[dayIndex] === null) dateLabels[dayIndex] = dayIndex + 1;
+      normalizedDateLabels[dayIndex] = dateLabels[dayIndex] || dayIndex + 1;
+      const columnIndex = dateColumns[dayIndex];
+      if (columnIndex !== undefined) sheetWeekdays[dayIndex] = String(weekdayRow[columnIndex] || "").trim();
     }
 
     for (let rowIndex = titleIndex + 3; rowIndex < rows.length; rowIndex += 1) {
@@ -505,14 +513,18 @@ async function fetchSheetAttendance(staffRows) {
         break;
       }
       for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
-        sheetRows[staffIndex][dayIndex] = normalizeSheetAttendance(sheetRow[6 + dayIndex]);
+        const columnIndex = dateColumns[dayIndex];
+        sheetRows[staffIndex][dayIndex] = normalizeSheetAttendance(
+          columnIndex === undefined ? "" : sheetRow[columnIndex],
+        );
       }
     }
     result[key] = {
       year,
       month,
       days,
-      dateLabels,
+      dateLabels: normalizedDateLabels,
+      weekdays: sheetWeekdays,
       names: staffRows.map((staff) => staff.name),
       rows: sheetRows,
     };
