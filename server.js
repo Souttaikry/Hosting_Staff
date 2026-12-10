@@ -593,6 +593,17 @@ async function syncData() {
     sheetSource = sheetImport.source;
     Object.values(sheetImport.attendance).forEach((monthData) => {
       const key = monthData.year + "-" + String(monthData.month).padStart(2, "0");
+      const databaseMonth = attendance[key];
+      if (databaseMonth) {
+        monthData.rows.forEach((row, staffIndex) => {
+          row.forEach((value, dayIndex) => {
+            if (value === "." && databaseMonth.rows[staffIndex] &&
+                databaseMonth.rows[staffIndex][dayIndex] !== undefined) {
+              row[dayIndex] = databaseMonth.rows[staffIndex][dayIndex];
+            }
+          });
+        });
+      }
       attendance[key] = monthData;
     });
   } catch (error) {
