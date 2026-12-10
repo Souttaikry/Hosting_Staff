@@ -102,6 +102,9 @@ h1{font-size:clamp(1.55rem,2.4vw,2rem);color:var(--tx)}
 #atb td[contenteditable="true"]{min-width:38px;cursor:text}
 #atb td[contenteditable="true"]:hover{filter:brightness(.96);box-shadow:inset 0 0 0 1px rgba(31,95,199,.18)}
 #atb td[contenteditable="true"]:focus{outline:2px solid #3478e5;outline-offset:-2px;background:#f0f5ff!important;color:#163b83!important}
+#atb td[contenteditable="false"]{cursor:default}
+#atb.attendance-editing td.editable{cursor:text;box-shadow:inset 0 0 0 1px rgba(52,120,229,.12)}
+#attendance-edit{min-width:142px}
 #atb td.today-cell{box-shadow:inset 0 0 0 2px #3478e5}
 #att>.note{line-height:1.65}
 .note[role="status"]{min-height:1.3em}

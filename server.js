@@ -372,6 +372,27 @@ function validLeaveYear(value) {
   return LEAVE_YEARS.includes(value);
 }
 
+async function getLeaveEntitlement(staffIndex, year) {
+  const [staff, entitlement] = await Promise.all([
+    db.collection("staff").findOne({ staffIndex }),
+    db.collection("leave_entitlement").findOne({ staffIndex, leaveYear: year }),
+  ]);
+  return Number(entitlement ? entitlement.annualLeave : staff ? staff.annualLeave : 0);
+}
+
+async function getLeaveTakenTotal(staffIndex, year) {
+  const rows = await db.collection("leave_taken").find(
+    { staffIndex, leaveYear: year },
+    { projection: { days: 1 } },
+  ).toArray();
+  return rows.reduce((total, row) => total + (Number(row.days) || 0), 0);
+}
+
+async function getLeaveStaffName(staffIndex) {
+  const staff = await db.collection("staff").findOne({ staffIndex });
+  return staff ? staff.name : "This staff member";
+}
+
 function validDate(date) {
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const [year, month, day] = date.split("-").map(Number);
@@ -485,6 +506,16 @@ async function writeLeave(body) {
       monthIndex > 11 || !validHalfDayValue(value)) {
     throw httpError("Invalid leave balance update.", 400);
   }
+  const month = await db.collection("leave_taken").findOne(
+    { staffIndex, leaveYear: year, month: monthIndex + 1 },
+  );
+  const annual = await getLeaveEntitlement(staffIndex, year);
+  const total = await getLeaveTakenTotal(staffIndex, year);
+  const proposedTotal = total - (Number(month && month.days) || 0) + value;
+  if (proposedTotal > annual) {
+    const name = await getLeaveStaffName(staffIndex);
+    throw httpError(`${name} has reached the annual leave limit (${annual} days). Remaining balance cannot be below 0.`, 400);
+  }
   await db.collection("leave_taken").updateOne(
     { staffIndex, leaveYear: year, month: monthIndex + 1 },
     { $set: { days: value } },
@@ -498,11 +529,13 @@ async function writeLeaveBatch(body) {
   if (!validLeaveYear(year) || !Array.isArray(values) || values.length !== staffCount * 12) {
     throw httpError("Invalid leave balance reset.", 400);
   }
+  const totals = Array(staffCount).fill(0);
   const operations = values.map((entry) => {
     if (!entry || !validStaffIndex(entry.staffIndex) || !Number.isInteger(entry.monthIndex) ||
         entry.monthIndex < 0 || entry.monthIndex > 11 || !validHalfDayValue(entry.value)) {
       throw httpError("Invalid leave balance value.", 400);
     }
+    totals[entry.staffIndex] += entry.value;
     return {
       updateOne: {
         filter: { staffIndex: entry.staffIndex, leaveYear: year, month: entry.monthIndex + 1 },
@@ -511,6 +544,13 @@ async function writeLeaveBatch(body) {
       },
     };
   });
+  for (let staffIndex = 0; staffIndex < staffCount; staffIndex += 1) {
+    const annual = await getLeaveEntitlement(staffIndex, year);
+    if (totals[staffIndex] > annual) {
+      const name = await getLeaveStaffName(staffIndex);
+      throw httpError(`${name} has reached the annual leave limit (${annual} days). Remaining balance cannot be below 0.`, 400);
+    }
+  }
   if (operations.length) await db.collection("leave_taken").bulkWrite(operations);
   return { ok: true };
 }
@@ -526,6 +566,16 @@ async function writeCheckin(body) {
   const year = Number(date.slice(0, 4));
   if (!validLeaveYear(year)) throw httpError("Check-in date must be in a supported leave year.", 400);
   const month = Number(date.slice(5, 7));
+  if (deduction > 0) {
+    const [annual, taken] = await Promise.all([
+      getLeaveEntitlement(staffIndex, year),
+      getLeaveTakenTotal(staffIndex, year),
+    ]);
+    if (taken + deduction > annual) {
+      const name = await getLeaveStaffName(staffIndex);
+      throw httpError(`${name} has reached the annual leave limit (${annual} days). No deduction was saved.`, 400);
+    }
+  }
   const session = client.startSession();
   let updatedLeave;
   try {
