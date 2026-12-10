@@ -63,8 +63,8 @@
 
 <section id="att" class="on">
 <div class="calendar-title"><div><h2>Attendance calendar</h2><p>Choose a month to view and update each staff member's attendance.</p></div><div class="calendar-actions"><span class="year-chip" id="period-range"></span></div></div>
-<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="attendance-edit" type="button">Edit attendance</button><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
-<p class="note" style="margin:0 0 8px">Click Edit attendance, then type or paste a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Click Complete attendance to finish editing.</p>
+<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
+<p class="note" style="margin:0 0 8px">Click a cell to type or paste a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Pasted ranges are saved automatically. Totals and late marks update instantly.</p>
 <div class="box scroll"><table id="atb" class="at" style="min-width:1350px"></table></div>
 <p class="note">Data is stored in MongoDB Atlas. OG times and codes were first copied from your sheet screenshot. Late is counted from each person's shift start (10:00 for Pich Veasna, Sou Soytry and Phin Chanveasna; 08:30 for the others) using your lateness rule. Sunday is shown as OFF and Saturday as half off. Nov 29 and 30 for Theng Sorida were hard to read and are left blank.</p>
 </section>
@@ -220,7 +220,6 @@ var key=/^\d{4}-\d{2}$/.test(k)?k:'2026-'+p2(k);
 AE[key]=storedAE[k]});
 if(!Object.keys(AE).length){[11,12].forEach(function(m){AE['2026-'+p2(m)]=AT[m].map(ex)})}
 var NM={},ND={},TEAM='CG',TS={};
-var attendanceEditing=false;
 function svA(){if(TEAM==='CG')sv(KA,AE)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -260,26 +259,10 @@ else if(t==='O'){bg='#ea3323';tx='OT';fg='#fff';w++}
 else if(t==='U'){bg='#ffff55';tx='**'}
 else if(t==='N'){bg='#ee33f5';tx='N'}
 else{tx=t;w++;var l=TEAM==='CG'&&SS[i]!=null?mins(t)-SS[i]:0;if(l>=1){lt++;ld2+=l>60?2:l>30?1:.5;bg='#f4a6a0'}}
-h+='<td contenteditable="'+(attendanceEditing?'true':'false')+'" data-i="'+i+'" data-k="'+k+'" class="'+(attendanceEditing?'editable ':'')+(year===now.getFullYear()&&m===now.getMonth()+1&&k+1===now.getDate()?'today-cell':'')+'" style="'+(bg?'background:'+bg+';color:'+fg:'')+'">'+tx+'</td>'});
+h+='<td contenteditable="true" data-i="'+i+'" data-k="'+k+'" class="'+(year===now.getFullYear()&&m===now.getMonth()+1&&k+1===now.getDate()?'today-cell':'')+'" style="'+(bg?'background:'+bg+';color:'+fg:'')+'">'+tx+'</td>'});
 h+='<td><b>'+w+'</b></td><td>'+lt+'</td><td class="'+(ld2>=2?'low':'')+'">'+ld2+'</td><td>'+al+'</td><td>'+ph+'</td><td>'+wf+'</td></tr>'});
 $('atb').innerHTML=h}
-$('am').onchange=function(){
-if(attendanceEditing)setAttendanceEditing(false);
-att()
-};
-function setAttendanceEditing(editing){
-attendanceEditing=editing;
-$('attendance-edit').textContent=editing?'Complete attendance':'Edit attendance';
-$('attendance-edit').classList.toggle('g',!editing);
-$('attendance-edit').setAttribute('aria-pressed',editing?'true':'false');
-if($('atb'))$('atb').classList.toggle('attendance-editing',editing);
-att();
-if(editing)ss('Attendance edit mode enabled.');
-else ss('Attendance edit completed.')
-}
-$('attendance-edit').onclick=function(){
-setAttendanceEditing(!attendanceEditing)
-};
+$('am').onchange=att;
 var CODE={AL:'A',PH:'P',WFH:'W',OT:'O',H:'H','**':'U',N:'N','\u00bdAL':'H','':'.'};
 var attendancePastePending=false;
 function parseAttendanceValue(value){
@@ -316,7 +299,6 @@ svA();att();ss('Could not save attendance: '+error.message)
 $('atb').addEventListener('paste',function(e){
 var cell=e.target.closest('td[data-k]');
 if(!cell)return;
-if(!attendanceEditing){e.preventDefault();ss('Click Edit attendance before changing or pasting attendance.');return}
 e.preventDefault();
 var clipboard=e.clipboardData,text=clipboard&&clipboard.getData('text/plain');
 if(text==null){ss('Could not read pasted attendance data.');return}
@@ -341,12 +323,8 @@ cell.blur();
 attendancePastePending=false;
 saveAttendanceChanges(key,changes)
 });
-$('atb').addEventListener('keydown',function(e){
-if(!attendanceEditing)return;
-if(e.key==='Enter'){e.preventDefault();e.target.blur()}
-});
+$('atb').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
 $('atb').addEventListener('focusout',function(e){var t=e.target;if(attendancePastePending||t.dataset.k==null)return;
-if(!attendanceEditing)return;
 var key=$('am').value,old=AE[key][+t.dataset.i][+t.dataset.k],value=parseAttendanceValue(t.textContent);
 if(value===null){att();ss('Attendance not saved. Use a valid code or time such as 08:35.');return}
 if(value!==old)saveAttendanceChanges(key,[{staffIndex:+t.dataset.i,dayIndex:+t.dataset.k,value:value}]);

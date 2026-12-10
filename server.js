@@ -25,6 +25,8 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = "127.0.0.1";
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const LEAVE_YEARS = [2026, 2027];
+const GOOGLE_SHEET_ID = "1R1irF7KGxeoJiWrWFQ_AAJA8aXKfz-tXe-6o2iDN9is";
+const GOOGLE_SHEET_GID = "170293863";
 const SESSION_COOKIE = "cg_session";
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
 const YEAR = 2026;
@@ -400,6 +402,112 @@ function validDate(date) {
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
 
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '"') {
+      if (quoted && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (char === "," && !quoted) {
+      row.push(field);
+      field = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += char;
+    }
+  }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function normalizeStaffName(name) {
+  return String(name || "").replace(/[\s.]/g, "").toUpperCase();
+}
+
+function normalizeSheetAttendance(value) {
+  const text = String(value || "").trim().toUpperCase();
+  if (!text) return ".";
+  if (text === "***" || text === "AL") return "A";
+  if (text === "PH" || text === "*PH*" || text === "*P*") return "P";
+  if (text === "WFH" || text === "*WFH*") return "W";
+  if (text === "OT" || text === "O") return "O";
+  if (text === "H" || text === "1/2AL") return "H";
+  if (text === "**" || text === "U") return "U";
+  if (text === "N") return "N";
+  const time = text.match(/^(\d{1,2}):(\d{2})(:\d{2})?$/);
+  if (time) {
+    const hour = Number(time[1]);
+    const minute = Number(time[2]);
+    if (hour <= 23 && minute <= 59) {
+      return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+    }
+  }
+  return ".";
+}
+
+async function fetchSheetAttendance(staffRows) {
+  const range = "A349:AK430";
+  const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Google Sheet returned HTTP ${response.status}.`);
+  const rows = parseCsv(await response.text());
+  const result = {};
+  const monthNames = {
+    JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, MAY: 5, JUNE: 6,
+    JULY: 7, AUGUST: 8, SEPTEMBER: 9, OCTOBER: 10, NOVEMBER: 11, DECEMBER: 12,
+  };
+  const staffByName = new Map(staffRows.map((staff, index) => [normalizeStaffName(staff.name), index]));
+
+  rows.forEach((row, titleIndex) => {
+    const title = String(row[6] || "").trim();
+    const titleMatch = title.match(/^([A-Z]+)\s+(\d{4})$/i);
+    if (!titleMatch) return;
+    const month = monthNames[titleMatch[1].toUpperCase()];
+    const year = Number(titleMatch[2]);
+    if (!month || year < YEAR) return;
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const days = daysInMonth(year, month);
+    const sheetRows = staffRows.map(() => Array(days).fill("."));
+
+    for (let rowIndex = titleIndex + 3; rowIndex < rows.length; rowIndex += 1) {
+      const sheetRow = rows[rowIndex];
+      const number = /^\d+$/.test(String(sheetRow[1] || "").trim());
+      const staffIndex = staffByName.get(normalizeStaffName(sheetRow[2]));
+      if (!number || staffIndex === undefined) {
+        if (staffIndex === undefined && sheetRow[2]) continue;
+        break;
+      }
+      for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
+        sheetRows[staffIndex][dayIndex] = normalizeSheetAttendance(sheetRow[6 + dayIndex]);
+      }
+    }
+    result[key] = {
+      year,
+      month,
+      days,
+      names: staffRows.map((staff) => staff.name),
+      rows: sheetRows,
+    };
+  });
+  return result;
+}
+
 // ---------- data operations ----------
 
 async function syncData() {
@@ -445,6 +553,15 @@ async function syncData() {
       monthData.rows[row.staffIndex][row.day] = row.value;
     }
   });
+  try {
+    const sheetAttendance = await fetchSheetAttendance(staffRows);
+    Object.values(sheetAttendance).forEach((monthData) => {
+      const key = monthData.year + "-" + String(monthData.month).padStart(2, "0");
+      attendance[key] = monthData;
+    });
+  } catch (error) {
+    console.warn("Google Sheet attendance import unavailable:", error.message);
+  }
 
   return {
     attendance,
