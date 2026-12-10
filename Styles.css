@@ -285,6 +285,14 @@ h1{position:relative;z-index:1;letter-spacing:-.04em}
 .section-heading{margin:4px 0 22px}
 .section-heading h2{margin:0;color:var(--tx);font-size:1.4rem;letter-spacing:-.03em}
 .section-heading p{margin:5px 0 0;color:var(--mu);font-size:.9rem}
+.calendar-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:9px;
+  flex-wrap:wrap
+}
+#copy-attendance-status{color:var(--ok);font-size:.78rem}
 .h{margin:22px 0 10px}
 .sum div{
   min-height:102px;
@@ -379,6 +387,7 @@ h1{position:relative;z-index:1;letter-spacing:-.04em}
   .lg{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
   .legend-heading{flex-direction:column}
   .legend-actions{justify-content:flex-start}
+  .calendar-actions{justify-content:flex-start}
 }
 @media(prefers-reduced-motion:reduce){
   .lg .legend-card{transition:none}
