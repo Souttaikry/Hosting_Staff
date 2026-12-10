@@ -224,6 +224,7 @@ function svA(){if(TEAM==='CG')sv(KA,AE)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function daysInMonth(year,month){return new Date(year,month,0).getDate()}
+var SHEET_DATE_LABELS={};
 function attendancePeriods(now){
 var periods={},d=new Date(now.getFullYear(),now.getMonth(),1);
 var endYear=now.getMonth()>=6?now.getFullYear()+1:now.getFullYear(),end=new Date(endYear,5,1);
@@ -243,7 +244,7 @@ sel.innerHTML=keys.map(function(k){var p=k.split('-');return '<option value="'+k
 sel.value=keys.indexOf(pv)>=0?pv:keys.indexOf(today)>=0?today:keys[keys.length-1];
 var parts=sel.value.split('-'),year=+parts[0],m=+parts[1],n=ND[sel.value],h='<tr><th class="name-head">Name</th>',d;
 for(d=1;d<=n;d++){var day=new Date(year,m-1,d).getDay(),todayCell=year===now.getFullYear()&&m===now.getMonth()+1&&d===now.getDate();
-h+='<th class="m'+(day===0||day===6?' weekend':'')+(todayCell?' today':'')+'">'+d+'<br>'+DN[day]+'</th>'}
+h+='<th class="m'+(day===0||day===6?' weekend':'')+(todayCell?' today':'')+'">'+(SHEET_DATE_LABELS[sel.value]&&SHEET_DATE_LABELS[sel.value][d-1]!=null?SHEET_DATE_LABELS[sel.value][d-1]:d)+'<br>'+DN[day]+'</th>'}
 h+='<th>Worked</th><th>Late</th><th>Late ded.</th><th>AL</th><th>PH</th><th>WFH</th></tr>';
 AE[sel.value].forEach(function(row,i){
 var c=AE[sel.value][i],w=0,lt=0,ld2=0,al=0,ph=0,wf=0;
@@ -337,7 +338,7 @@ if(!v||v==='O')return'.';if(v==='***')return'A';if(v==='*PH*'||v==='*P*')return'
 var m=v.match(/^(\d{1,2}):(\d{2})(:\d{2})?$/);if(m)return p2(m[1])+':'+m[2];
 m=v.match(/^(\d{1,2})(\d{2})$/);if(m)return p2(m[1])+':'+m[2];return'.'}
 function vals(r){var p=r&&r.payload;return p&&p.values?p.values:[]}
-function applyAtt(att){var got=0;Object.keys(att||{}).forEach(function(k){var a=att[k];if(!a||!a.rows||!a.rows.length)return;var key=a.year+'-'+p2(a.month);AE[key]=a.rows;NM[key]=a.names;ND[key]=a.days;got++});return got}
+function applyAtt(att){var got=0;Object.keys(att||{}).forEach(function(k){var a=att[k];if(!a||!a.rows||!a.rows.length)return;var key=a.year+'-'+p2(a.month);AE[key]=a.rows;NM[key]=a.names;ND[key]=a.days;if(a.dateLabels)SHEET_DATE_LABELS[key]=a.dateLabels;got++});return got}
 function applyLeave(byYear){var count=0;LEAVE_YEARS.forEach(function(year){
 var rows=byYear&&byYear[year];if(!Array.isArray(rows)||rows.length!==DEF.length)return;
 leaveData[year]=rows.map(function(r){return [r.name,r.annual,r.months]});saveLeave(leaveData[year],year);count++});

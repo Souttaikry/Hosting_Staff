@@ -484,6 +484,17 @@ async function fetchSheetAttendance(staffRows) {
     const key = `${year}-${String(month).padStart(2, "0")}`;
     const days = daysInMonth(year, month);
     const sheetRows = staffRows.map(() => Array(days).fill("."));
+    const dateLabels = Array(days).fill(null);
+    const dateHeaderRow = rows[titleIndex + 1] || [];
+    for (let columnIndex = 6; columnIndex < dateHeaderRow.length; columnIndex += 1) {
+      const sheetDay = Number(String(dateHeaderRow[columnIndex] || "").trim());
+      if (Number.isInteger(sheetDay) && sheetDay >= 1 && sheetDay <= days) {
+        dateLabels[sheetDay - 1] = sheetDay;
+      }
+    }
+    for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
+      if (dateLabels[dayIndex] === null) dateLabels[dayIndex] = dayIndex + 1;
+    }
 
     for (let rowIndex = titleIndex + 3; rowIndex < rows.length; rowIndex += 1) {
       const sheetRow = rows[rowIndex];
@@ -501,6 +512,7 @@ async function fetchSheetAttendance(staffRows) {
       year,
       month,
       days,
+      dateLabels,
       names: staffRows.map((staff) => staff.name),
       rows: sheetRows,
     };
