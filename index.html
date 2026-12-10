@@ -62,9 +62,9 @@
 </section>
 
 <section id="att" class="on">
-<div class="calendar-title"><div><h2>Attendance calendar</h2><p>Choose a month to view and update each staff member's attendance.</p></div><div class="calendar-actions"><span class="year-chip" id="period-range"></span><button class="btn" id="copy-attendance" type="button">Copy attendance</button><span id="copy-attendance-status" role="status" aria-live="polite"></span></div></div>
-<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
-<p class="note" style="margin:0 0 8px">Quick edit: click any cell, type a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Totals and late marks update instantly. Changes are saved to the database.</p>
+<div class="calendar-title"><div><h2>Attendance calendar</h2><p>Choose a month to view and update each staff member's attendance.</p></div><div class="calendar-actions"><span class="year-chip" id="period-range"></span></div></div>
+<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span><span id="cell-copy-status" class="note" style="margin:0" role="status" aria-live="polite"></span></div>
+<p class="note" style="margin:0 0 8px">Click a filled attendance cell to copy its value. To edit, type a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Totals and late marks update instantly. Changes are saved to the database.</p>
 <div class="box scroll"><table id="atb" class="at" style="min-width:1350px"></table></div>
 <p class="note">Data is stored in MongoDB Atlas. CG times and codes were first copied from your sheet screenshot. Late is counted from each person's shift start (10:00 for Pich Veasna, Sou Soytry and Phin Chanveasna; 08:30 for the others) using your lateness rule. Sunday is shown as OFF and Saturday as half off. Nov 29 and 30 for Theng Sorida were hard to read and are left blank.</p>
 </section>
@@ -241,22 +241,18 @@ h+='<td contenteditable="true" data-i="'+i+'" data-k="'+k+'" class="'+(year===no
 h+='<td><b>'+w+'</b></td><td>'+lt+'</td><td class="'+(ld2>=2?'low':'')+'">'+ld2+'</td><td>'+al+'</td><td>'+ph+'</td><td>'+wf+'</td></tr>'});
 $('atb').innerHTML=h}
 $('am').onchange=att;
-$('copy-attendance').onclick=async function(){
-var lines=[];
-Array.prototype.forEach.call($('atb').rows,function(row){
-if(row.querySelector('th')||row.style.display!=='none'){
-lines.push(Array.prototype.map.call(row.cells,function(cell){return cell.innerText.replace(/\s+/g,' ').trim()}).join('\t'))
-}
-});
-var title=$('am').options[$('am').selectedIndex].text;
-var text='## Attendance calendar - '+title+'\n\n'+lines.join('\n');
+var CODE={AL:'A',PH:'P',WFH:'W',OT:'O',H:'H','**':'U',N:'N','\u00bdAL':'H','':'.'};
+$('atb').addEventListener('click',async function(e){
+var t=e.target.closest('td[data-k]');
+if(!t)return;
+var value=t.innerText.trim();
+if(!value)return;
 try{
 if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('Clipboard access is unavailable in this browser.');
-await navigator.clipboard.writeText(text);
-$('copy-attendance-status').textContent='Attendance list copied.'
-}catch(error){$('copy-attendance-status').textContent='Could not copy attendance: '+error.message}
-};
-var CODE={AL:'A',PH:'P',WFH:'W',OT:'O',H:'H','**':'U',N:'N','\u00bdAL':'H','':'.'};
+await navigator.clipboard.writeText(value);
+$('cell-copy-status').textContent='Copied '+value+'.'
+}catch(error){$('cell-copy-status').textContent='Could not copy attendance value: '+error.message}
+});
 $('atb').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
 $('atb').addEventListener('focusout',function(e){var t=e.target;if(t.dataset.k==null)return;
 var key=$('am').value,parts=key.split('-'),year=+parts[0],m=+parts[1],v=t.textContent.trim().toUpperCase(),old=AE[key][+t.dataset.i][+t.dataset.k],nv;
