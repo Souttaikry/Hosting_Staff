@@ -86,7 +86,7 @@ var DEF=[
 ["Mr. LIM SEAKLENG",18,[0,0,1,1.5,1.5,1,1.5,1,0,0,0,0]],
 ["Mr. SOUT TAIKRY",15,[0,0,.5,2.5,0,1,0,.5,0,0,2.5,0]],
 ["Ms. CHRERK SREYMOM",15,[0,0,0,1.5,0,1,1,.5,.5,3,0,0]]];
-var LEG=[["#5b87e0","***","AL (annual leave)"],["#76ff4d","***","AL half day"],["#76f9ff","O","OFF day"],["#c6a77c","","Half off day"],["#ffff55","**","Unpaid / urgent case / sick leave"],["#ea3323","","Late (over 1 minute deducts 0.5 day, over 30 min = 1 day, over 1 hour = 2 days)"],["#ee33f5","N","No inform (deduct 2 days; 2 times gives warning or stop)"],["#000","","No show / not yet work / stop work"],["#f29d38","","Unpaid half day"],["#bfe0cf","*PH*","Public holiday leave"],["#ffff55","**","If sick leave or unpaid more than 3 times, the company will terminate"],["#a9bfee","*WFH*","Work from home"]];
+var LEG=[["#5b87e0","***","AL (annual leave)"],["#76ff4d","H","AL half day"],["#76f9ff","O","OFF day"],["#c6a77c","","Half off day"],["#ffff55","**","Unpaid / urgent case / sick leave"],["#ea3323","","Late (over 1 minute deducts 0.5 day, over 30 min = 1 day, over 1 hour = 2 days)"],["#ee33f5","N","No inform (deduct 2 days; 2 times gives warning or stop)"],["#000","","No show / not yet work / stop work"],["#f29d38","","Unpaid half day"],["#bfe0cf","*PH*","Public holiday leave"],["#ffff55","**","If sick leave or unpaid more than 3 times, the company will terminate"],["#a9bfee","*WFH*","Work from home"]];
 var K="cg2026",KL="cg2026log",data,log,leaveYear;
 function ld(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -347,7 +347,10 @@ var rows=byYear&&byYear[year];if(!Array.isArray(rows)||rows.length!==DEF.length)
 leaveData[year]=rows.map(function(r){return [r.name,r.annual,r.months]});saveLeave(leaveData[year],year);count++});
 data=leaveData[leaveYear];return count}
 function applyLog(rows){log=(rows||[]).slice();sv(KL,log);rlog()}
+var syncInProgress=false;
 async function sync(){
+if(syncInProgress)return;
+syncInProgress=true;
 ss('Syncing from database...');$('sy').disabled=true;
 try{
 var result=await request('/api/sync','GET');
@@ -355,14 +358,19 @@ var na=applyAtt(result.attendance),nb=applyLeave(result.leave);
 if(na){svA()}
 applyLog(result.log);
 render();att();
-ss(na||nb?'Synced from database at '+new Date().toLocaleTimeString()+'.':'Connected, but there is no attendance or leave data yet.')
+var syncTime=new Date().toLocaleTimeString();
+if(result.sheetSource==='Google Sheet')ss('Synced live Google Sheet at '+syncTime+'.');
+else if(result.sheetSource==='local CSV fallback')ss('Google Sheet unavailable; using local CSV. Last sync '+syncTime+'.');
+else if(result.sheetSource==='unavailable')ss('Attendance sheet unavailable; database data synced at '+syncTime+'.');
+else ss(na||nb?'Synced from database at '+syncTime+'.':'Connected, but there is no attendance or leave data yet.')
 }catch(e){ss('Database unavailable: '+e.message+' Saved browser data is still available.')}
-$('sy').disabled=false}
+$('sy').disabled=false;syncInProgress=false}
 $('sy').onclick=sync;
 $('sy2').onclick=function(){$('sy').click()};
 request('/api/session','GET').then(function(user){
 if(!user.authenticated){window.location='/login?expired=1';return}
-$('un').textContent=user.email;$('logout').hidden=false;sync()
+$('un').textContent=user.email;$('logout').hidden=false;sync();
+window.setInterval(function(){if(!document.hidden)sync()},60000)
 }).catch(function(err){$('ss').textContent='Could not validate sign-in: '+err.message});
 $('logout').onclick=async function(){
 var button=$('logout');button.disabled=true;

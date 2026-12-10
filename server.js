@@ -462,16 +462,21 @@ function normalizeSheetAttendance(value) {
 }
 
 async function fetchSheetAttendance(staffRows) {
-  let text;
   const csvPath = path.join(ROOT, "Check-In time for CG & IT & PG - CG.csv");
-  if (fs.existsSync(csvPath)) {
-    text = fs.readFileSync(csvPath, "utf8");
-  } else {
-    const range = "A349:AK430";
-    const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}`;
+  const range = "A349:AK430";
+  const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}&cacheBust=${Date.now()}`;
+  let text;
+  let source;
+  try {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Google Sheet returned HTTP ${response.status}.`);
     text = await response.text();
+    source = "Google Sheet";
+  } catch (error) {
+    if (!fs.existsSync(csvPath)) throw error;
+    console.warn("Google Sheet refresh failed; using local CSV:", error.message);
+    text = fs.readFileSync(csvPath, "utf8");
+    source = "local CSV fallback";
   }
   const rows = parseCsv(text);
   const result = {};
@@ -534,7 +539,7 @@ async function fetchSheetAttendance(staffRows) {
       rows: sheetRows,
     };
   });
-  return result;
+  return { attendance: result, source };
 }
 
 // ---------- data operations ----------
@@ -582,9 +587,11 @@ async function syncData() {
       monthData.rows[row.staffIndex][row.day] = row.value;
     }
   });
+  let sheetSource = "unavailable";
   try {
-    const sheetAttendance = await fetchSheetAttendance(staffRows);
-    Object.values(sheetAttendance).forEach((monthData) => {
+    const sheetImport = await fetchSheetAttendance(staffRows);
+    sheetSource = sheetImport.source;
+    Object.values(sheetImport.attendance).forEach((monthData) => {
       const key = monthData.year + "-" + String(monthData.month).padStart(2, "0");
       attendance[key] = monthData;
     });
@@ -594,6 +601,7 @@ async function syncData() {
 
   return {
     attendance,
+    sheetSource,
     leave,
     log: logRows.map((row) => ({
       i: row.staffIndex,
