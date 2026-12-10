@@ -492,22 +492,19 @@ async function fetchSheetAttendance(staffRows) {
     const dateHeaderRow = rows[titleIndex + 1] || [];
     const dateLabels = [];
     const dateColumns = [];
-    for (let columnIndex = 7; columnIndex < dateHeaderRow.length; columnIndex += 1) {
+    for (let columnIndex = 7, expectedDay = 1; columnIndex < dateHeaderRow.length; columnIndex += 1, expectedDay += 1) {
       const sheetDay = Number(String(dateHeaderRow[columnIndex] || "").trim());
-      if (Number.isInteger(sheetDay) && sheetDay >= 1) {
-        dateLabels[sheetDay - 1] = sheetDay;
-        dateColumns[sheetDay - 1] = columnIndex;
-      }
+      if (sheetDay !== expectedDay) break;
+      dateLabels.push(sheetDay);
+      dateColumns.push(columnIndex);
     }
-    const labeledDays = dateLabels.reduce((last, label, index) => label ? index + 1 : last, 0);
-    let days = labeledDays || daysInMonth(year, month);
-    if (year === 2026 && month === 12) days = 17;
+    const labeledDays = dateLabels.length;
+    const days = labeledDays || daysInMonth(year, month);
     const sheetRows = staffRows.map(() => Array(days).fill("."));
-    const normalizedDateLabels = Array(days).fill(null);
+    const normalizedDateLabels = Array.from({ length: days }, (_, index) => dateLabels[index] || index + 1);
     const weekdayRow = rows[titleIndex + 2] || [];
     const sheetWeekdays = Array(days).fill("");
     for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
-      normalizedDateLabels[dayIndex] = dateLabels[dayIndex] || dayIndex + 1;
       const columnIndex = dateColumns[dayIndex];
       if (columnIndex !== undefined) sheetWeekdays[dayIndex] = String(weekdayRow[columnIndex] || "").trim();
     }
