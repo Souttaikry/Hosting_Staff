@@ -21,7 +21,7 @@
 <div class="stor"><b>Annual leave used</b><div class="bar"><i id="bar"></i></div><small id="sl"></small></div>
 </aside>
 <div class="wrap">
-<div class="top"><input id="q" type="search" placeholder="Search staff..." aria-label="Search staff"><div class="usr"><span id="un">Creative Group</span> <button class="btn g" id="logout" type="button" hidden>Sign out</button> <span class="av">OG</span></div></div>
+<div class="top"><input id="q" type="search" placeholder="Search staff..." aria-label="Search staff"><button class="btn g" id="theme-toggle" type="button">Dark mode</button><div class="usr"><span id="un">Creative Group</span> <button class="btn g" id="logout" type="button" hidden>Sign out</button> <span class="av">OG</span></div></div>
 <header class="hero">
 <div class="hero-copy">
 <span class="hero-kicker">CREATIVE GROUP · PEOPLE OPERATIONS</span>
@@ -100,6 +100,24 @@ leaveYear=LEAVE_YEARS.indexOf(currentYear)>=0?currentYear:2026;
 data=leaveData[leaveYear];
 log=ld(KL,[]);
 var $=function(i){return document.getElementById(i)};
+var savedTheme=ld('cgTheme',null);
+if(savedTheme==='light'||savedTheme==='dark')document.documentElement.setAttribute('data-theme',savedTheme);
+function updateThemeButton(){
+var theme=document.documentElement.getAttribute('data-theme');
+if(!theme)theme=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+var nextTheme=theme==='dark'?'light':'dark';
+$('theme-toggle').textContent=nextTheme==='dark'?'Dark mode':'Light mode';
+$('theme-toggle').setAttribute('aria-label','Switch to '+nextTheme+' mode')
+}
+updateThemeButton();
+$('theme-toggle').onclick=function(){
+var theme=document.documentElement.getAttribute('data-theme');
+if(!theme)theme=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+var nextTheme=theme==='dark'?'light':'dark';
+document.documentElement.setAttribute('data-theme',nextTheme);
+sv('cgTheme',nextTheme);
+updateThemeButton()
+};
 $('ly').value=String(leaveYear);
 function saveLeave(rows,year){sv(year===2026?K:K+'_'+year,rows)}
 function tot(r){return r[2].reduce(function(a,b){return a+(+b||0)},0)}

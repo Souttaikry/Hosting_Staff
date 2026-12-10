@@ -378,6 +378,16 @@ h1{position:relative;z-index:1;letter-spacing:-.04em}
   .lg{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
   .calendar-actions{justify-content:flex-start}
 }
+
+#theme-toggle{white-space:nowrap}
+:root[data-theme="dark"] .attendance-toolbar{background:linear-gradient(110deg,var(--sf),#182746)}
+:root[data-theme="dark"] .year-chip{border-color:#344b78;background:linear-gradient(135deg,#1b2b4a,#22385f);color:#d8e4ff}
+:root[data-theme="dark"] #atb th{background:#172440;color:var(--mu)}
+:root[data-theme="dark"] #atb th.name-head,
+:root[data-theme="dark"] #atb th.m{background:#22345f;color:var(--tx)}
+:root[data-theme="dark"] #atb th.weekend{background:#1b2b49;color:#aab8d2}
+:root[data-theme="dark"] #atb tr:hover td.nm{background:#1b2b49}
+:root[data-theme="dark"] #atb td[contenteditable="true"]:focus{background:#22345f!important;color:var(--tx)!important}
 @media(prefers-reduced-motion:reduce){
   .lg .legend-card{transition:none}
   .lg .legend-card:hover{transform:none}
