@@ -70,7 +70,10 @@
 </section>
 
 <section id="leg">
+<div class="legend-heading">
 <div class="section-heading"><h2>Attendance color codes</h2><p>A quick guide to the attendance marks used in the calendar.</p></div>
+<div class="legend-actions"><button class="btn" id="copy-legend" type="button">Copy color codes</button><span id="legend-status" role="status" aria-live="polite"></span></div>
+</div>
 <div class="box lg" id="lgd"></div>
 </section>
 </main></div></div></div>
@@ -178,6 +181,14 @@ try{await request('/api/checkins','DELETE');log=[];sv(KL,log);rlog();$('res').te
 catch(err){$('res').textContent='Could not clear check-in log: '+err.message}
 $('clr').disabled=false};
 $('lgd').innerHTML=LEG.map(function(l,i){return '<article class="legend-card"><span class="legend-index">'+p2(i+1)+'</span><span class="legend-swatch" style="background:'+l[0]+(l[0]==='#000'?';color:#fff':'')+'">'+(l[1]||'—')+'</span><span class="legend-desc">'+l[2]+'</span></article>'}).join('');
+$('copy-legend').onclick=async function(){
+var text='## Attendance color codes\n\n'+LEG.map(function(l,i){return (i+1)+'. '+(l[1]||'—')+' — '+l[2]}).join('\n');
+try{
+if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('Clipboard access is unavailable in this browser.');
+await navigator.clipboard.writeText(text);
+$('legend-status').textContent='Attendance color codes copied.'
+}catch(error){$('legend-status').textContent='Could not copy attendance color codes: '+error.message}
+};
 var AT={11:[". A 09:35 08:42 . W W . A 10:00*5 O 10:00*6 . P P P 10:00*3 . 10:00",". 09:50 10:00*5 . 10:00*6 O 10:00*6 . P P P 10:00*3 . 10:20",". 08:35 08:40 08:38 07:44 A 08:33 . 08:29 08:29 08:32 08:31 08:35 08:27 O 08:36 08:41 A 08:44 08:30 08:30 . P P P 08:38 08:34 08:34 . .",". 08:30 08:42 08:30 09:07 08:38 09:00 . 08:23 08:21 08:37 08:40 08:40 08:40 . A 08:45 08:36 08:23 08:30 08:39 . P P P 08:31 08:30 08:30 . 08:40",". A*6 . 10:00*3 10:11 10:27 09:13 . 10:14 10:00 10:03 10:05 10:00 09:00 . P P P 10:08 10:03 09:00 . 10:00",". 08:30*6 . 08:30*6 . 08:30*6 . P P P 08:30*3 . 08:30",". 08:30 08:47 08:27 08:31 08:30 08:28 . 08:30 08:21 08:22 08:30 08:30 A . A 08:26 08:28 08:26 08:27 08:27 . P P P 08:27 08:21 08:30 . 08:30",". 08:30*5 . . 08:30*5 . . 08:30*5 . . P P P 08:30 08:30 . . 08:30"],12:["10:00 09:32 08:38 09:30 08:56 . 08:30 .*24",".*31","08:30 08:38 08:30 .*6 A A A .*19","08:28 08:40 09:10 09:10 08:50 . 08:15 08:45 .*3 H . A .*17","10:00 10:12 10:08 10:00 09:00 . 10:00 .*23 A","08:30*5 .*26","08:28 08:27 08:30 08:28 08:29 . 08:29 08:29 .*23",".*31"]};
 var SS=[600,600,510,510,600,510,510,510],DN=['Su','Mo','Tu','We','Th','Fr','Sa'];
 function ex(s){var o=[];s.split(' ').forEach(function(t){var p=t.split('*');for(var i=0;i<(+p[1]||1);i++)o.push(p[0])});return o}
