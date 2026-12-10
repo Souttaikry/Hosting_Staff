@@ -137,3 +137,104 @@ h1{position:relative;z-index:1;letter-spacing:-.04em}
   .top{padding:8px;border-radius:13px}
   header{padding:18px;border-radius:15px}
 }
+
+/* Full-screen workspace */
+.stage{padding:0}
+.app{
+  width:100%;
+  min-height:100vh;
+  margin:0;
+  grid-template-columns:250px minmax(0,1fr);
+  border-radius:0;
+  overflow:visible;
+  box-shadow:none
+}
+.side{
+  position:sticky;
+  top:0;
+  align-self:start;
+  height:100vh;
+  min-height:100vh;
+  overflow-y:auto
+}
+.wrap{
+  width:100%;
+  min-width:0;
+  padding:clamp(20px,3vw,48px) clamp(18px,3vw,48px) 40px
+}
+.hero{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:24px;
+  min-height:154px;
+  padding:28px clamp(22px,3vw,42px);
+  background:
+    radial-gradient(ellipse at 92% 8%,rgba(79,137,239,.22),transparent 34%),
+    linear-gradient(120deg,var(--sf),var(--bg))
+}
+.hero-copy{position:relative;z-index:1}
+.hero-kicker{
+  display:inline-block;
+  margin-bottom:9px;
+  color:var(--ac);
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.14em
+}
+.hero p{margin:8px 0 0;color:var(--mu);font-size:.94rem}
+.hero-badge{
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex:none;
+  padding:9px 14px 9px 9px;
+  border:1px solid rgba(52,120,229,.16);
+  border-radius:999px;
+  background:var(--sf);
+  color:var(--tx);
+  font-size:.8rem;
+  font-weight:600;
+  box-shadow:0 6px 18px rgba(26,53,102,.07)
+}
+.hero-mark{
+  display:grid;
+  width:34px;
+  height:34px;
+  place-items:center;
+  border-radius:50%;
+  background:linear-gradient(135deg,#3478e5,#2349a2);
+  color:#fff;
+  font-size:.76rem;
+  font-weight:700;
+  letter-spacing:.04em
+}
+.sum div{min-height:96px;padding:18px 20px}
+.sum small{font-size:.8rem}
+.sum strong{font-size:1.75rem}
+#att .box.scroll,#bal .box.scroll,#chk .box.scroll{max-width:100%}
+@media(max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{
+    position:relative;
+    top:auto;
+    height:auto;
+    min-height:0;
+    overflow:visible;
+    padding:18px 16px
+  }
+  .side .stor{margin-top:16px}
+  .hero{min-height:0}
+}
+@media(max-width:560px){
+  .hero{align-items:flex-start;flex-direction:column;gap:16px;padding:22px 18px}
+  .hero-badge{align-self:flex-start}
+  .sum{gap:10px}
+  .sum div{min-height:86px;padding:14px}
+  .sum strong{font-size:1.5rem}
+  .top{align-items:stretch;flex-wrap:wrap}
+  .top input{max-width:none;flex-basis:100%}
+  .usr{width:100%;justify-content:flex-end}
+}
