@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "index.js": {
+      "includeFiles": "{index.html,login.html,Styles.css,seed.js}",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/:path*",
+      "destination": "/index?__path=/:path*"
+    }
+  ]
+}

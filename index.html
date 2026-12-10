@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CG Staff Check-In &amp; Attendance</title>
+<meta name="description" content="Staff attendance, leave balances, and daily check-in tracking for the Creative Group.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="Styles.css">
+</head>
+<body>
+<div class="stage"><div class="app"><aside class="side"><button class="up" id="sy2">Sync from database</button>
+<nav role="tablist">
+<button role="tab" aria-selected="true" data-t="att">Monthly attendance</button>
+<button role="tab" aria-selected="false" data-t="bal">Leave balance</button>
+<button role="tab" aria-selected="false" data-t="chk">Daily check-in</button>
+<button role="tab" aria-selected="false" data-t="leg">Color codes</button>
+</nav>
+<div class="stor"><b>Annual leave used</b><div class="bar"><i id="bar"></i></div><small id="sl"></small></div>
+</aside>
+<div class="wrap">
+<div class="top"><input id="q" type="search" placeholder="Search staff..." aria-label="Search staff"><div class="usr"><span id="un">Creative Group</span> <button class="btn g" id="logout" type="button" hidden>Sign out</button> <span class="av">CG</span></div></div>
+<header><h1 id="ttl">CG Staff Check-In &amp; Attendance</h1></header>
+<h3 class="h">QUICK ACCESS</h3><div class="sum" id="sum"></div>
+<h3 class="h">ALL STAFF</h3>
+<main>
+<section id="bal">
+<div class="row"><label>Leave year<select id="ly"><option value="2026">2026</option><option value="2027">2027</option></select></label></div>
+<div class="box scroll"><table id="tbl"></table></div>
+<p class="note">Edit any month cell (in days, halves allowed). Remaining = annual leave minus total taken for the selected year. Changes are saved to the database.</p>
+<p class="note" id="leave-status" role="status"></p>
+<button class="btn g" id="reset">Reset this year's leave</button>
+</section>
+
+<section id="chk">
+<div class="box">
+<div class="row">
+<label>Staff<select id="who"></select></label>
+<label>Date<input type="date" id="dt"></label>
+<label>Shift start<input type="time" id="st" value="08:30"></label>
+<label>Check-in time<input type="time" id="ci"></label>
+<button class="btn" id="calc">Calculate</button>
+</div>
+<div class="res" id="res">Enter a check-in time to see the lateness deduction.</div>
+<button class="btn" id="add" disabled>Add deduction to leave balance</button>
+<p class="note">Rule: over 1 minute late deducts 0.5 day, over 30 minutes deducts 1 day, over 1 hour deducts 2 days. Set the shift start to match your office hours.</p>
+</div>
+<h3>Check-in log</h3>
+<div class="box scroll"><table id="log" style="min-width:600px"></table></div>
+<button class="btn g" id="clr" style="margin-top:10px">Clear log</button>
+</section>
+
+<section id="att" class="on">
+<div class="calendar-title"><div><h2>Attendance calendar</h2><p>Choose a month to view and update each staff member's attendance.</p></div><span class="year-chip" id="period-range"></span></div>
+<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
+<p class="note" style="margin:0 0 8px">Quick edit: click any cell, type a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Totals and late marks update instantly. Changes are saved to the database.</p>
+<div class="box scroll"><table id="atb" class="at" style="min-width:1350px"></table></div>
+<p class="note">Data is stored in MongoDB Atlas. CG times and codes were first copied from your sheet screenshot. Late is counted from each person's shift start (10:00 for Pich Veasna, Sou Soytry and Phin Chanveasna; 08:30 for the others) using your lateness rule. Sunday is shown as OFF and Saturday as half off. Nov 29 and 30 for Theng Sorida were hard to read and are left blank.</p>
+</section>
+
+<section id="leg">
+<div class="box lg" id="lgd"></div>
+</section>
+</main></div></div></div>
+<script>
+(function(){
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var DEF=[
+["Mr. PICH VEASNA",18,[1,1,.5,1.5,1,1,1,1,4.5,2,2.5,0]],
+["Mr. SOU SOYTRY",18,[1.5,1.5,0,0,0,1,0,0,0,0,1,0]],
+["Ms. THENG SORIDA",18,[1.5,1.5,1.5,.5,0,0,.5,0,0,1,1.5,2.5]],
+["Ms. DITH PUTHEAVY",18,[0,0,1,1.5,1,0,1,0,.5,.5,.5,1.5]],
+["Mr. PHIN CHANVEASNA",18,[3,1,.5,1,0,0,2.5,0,.5,2.5,5.5,1]],
+["Mr. LIM SEAKLENG",18,[0,0,1,1.5,1.5,1,1.5,1,0,0,0,0]],
+["Mr. SOUT TAIKRY",15,[0,0,.5,2.5,0,1,0,.5,0,0,2.5,0]],
+["Ms. CHRERK SREYMOM",15,[0,0,0,1.5,0,1,1,.5,.5,3,0,0]]];
+var LEG=[["#5b87e0","***","AL (annual leave)"],["#76ff4d","***","AL half day"],["#76f9ff","O","OFF day"],["#c6a77c","","Half off day"],["#ffff55","**","Unpaid / urgent case / sick leave"],["#ea3323","","Late (over 1 minute deducts 0.5 day, over 30 min = 1 day, over 1 hour = 2 days)"],["#ee33f5","N","No inform (deduct 2 days; 2 times gives warning or stop)"],["#000","","No show / not yet work / stop work"],["#f29d38","","Unpaid half day"],["#bfe0cf","*PH*","Public holiday leave"],["#ffff55","**","If sick leave or unpaid more than 3 times, the company will terminate"],["#a9bfee","*WFH*","Work from home"]];
+var K="cg2026",KL="cg2026log",data,log,leaveYear;
+function ld(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function clone(x){return JSON.parse(JSON.stringify(x))}
+var LEAVE_YEARS=[2026,2027],leaveData={};
+leaveData[2026]=ld(K,null);if(!leaveData[2026]||leaveData[2026].length!==DEF.length)leaveData[2026]=clone(DEF);
+leaveData[2027]=ld(K+'_2027',null);
+if(!leaveData[2027]||leaveData[2027].length!==DEF.length)leaveData[2027]=DEF.map(function(r){return [r[0],18,Array(12).fill(0)]});
+var currentYear=new Date().getFullYear();
+leaveYear=LEAVE_YEARS.indexOf(currentYear)>=0?currentYear:2026;
+data=leaveData[leaveYear];
+log=ld(KL,[]);
+var $=function(i){return document.getElementById(i)};
+$('ly').value=String(leaveYear);
+function saveLeave(rows,year){sv(year===2026?K:K+'_'+year,rows)}
+function tot(r){return r[2].reduce(function(a,b){return a+(+b||0)},0)}
+function fmt(n){return Math.round(n*10)/10}
+function render(){
+var cm=currentYear===leaveYear?new Date().getMonth():-1;
+var h='<tr><th rowspan="2">N°</th><th rowspan="2">Creative Group</th><th rowspan="2">AL (annual leave)</th><th colspan="12">Taking ('+leaveYear+')</th><th rowspan="2">Remaining</th></tr><tr>';
+MON.forEach(function(m,i){h+='<th class="m'+(i===cm?' cur':'')+'">'+m+'</th>'});h+='</tr>';
+var used=0,rem=0,al=0;
+data.forEach(function(r,i){
+var t=tot(r),re=fmt(r[1]-t);used+=t;rem+=re;al+=r[1];
+var c=re<=2?'low':re<=6?'mid':'good';
+h+='<tr><td class="n">'+(i+1)+'</td><td class="nm">'+r[0]+'</td><td><b>'+r[1]+'</b></td>';
+r[2].forEach(function(v,m){h+='<td><input type="number" step="0.5" min="0" value="'+v+'" aria-label="'+r[0]+' '+MON[m]+'" data-i="'+i+'" data-m="'+m+'"></td>'});
+h+='<td class="rem '+c+'" id="rm'+i+'">'+re+'</td></tr>'});
+$('tbl').innerHTML=h;
+$('sum').innerHTML='<div><small>Total AL granted</small><strong>'+fmt(al)+'</strong></div><div><small>Taken this year</small><strong>'+fmt(used)+'</strong></div><div><small>Remaining</small><strong>'+fmt(rem)+'</strong></div><div><small>Lowest balance</small><strong>'+Math.min.apply(null,data.map(function(r){return fmt(r[1]-tot(r))}))+'</strong></div>';
+$('bar').style.width=Math.min(100,used/al*100)+'%';$('sl').textContent=fmt(used)+' of '+fmt(al)+' days used';
+}
+function setLeaveYear(year){leaveYear=year;data=leaveData[year];$('ly').value=String(year);render()}
+$('ly').onchange=function(){setLeaveYear(+this.value)};
+async function request(path,method,payload){
+var response=await fetch(path,{method:method,headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
+var result=await response.json();
+if(response.status===401&&path!=='/api/session')window.location='/login?expired=1';
+if(!response.ok)throw new Error(result.error||'Request failed.');
+return result}
+$('tbl').addEventListener('change',async function(e){var t=e.target;if(t.dataset.i==null)return;
+var i=+t.dataset.i,m=+t.dataset.m,old=+data[i][2][m]||0,v=parseFloat(t.value);if(isNaN(v)||v<0)v=0;v=Math.round(v*2)/2;
+data[i][2][m]=v;saveLeave(data,leaveYear);render();$('leave-status').textContent='Saving change to database...';
+try{await request('/api/leave','PUT',{year:leaveYear,staffIndex:i,monthIndex:m,value:v});$('leave-status').textContent='Saved to database.'}
+catch(err){data[i][2][m]=old;saveLeave(data,leaveYear);render();$('leave-status').textContent='Could not save leave change: '+err.message}});
+$('reset').onclick=async function(){var old=clone(data);data=clone(leaveYear===2026?DEF:DEF.map(function(r){return [r[0],18,Array(12).fill(0)]}));leaveData[leaveYear]=data;render();$('leave-status').textContent='Resetting leave balances in database...';
+var values=[];data.forEach(function(r,i){r[2].forEach(function(v,m){values.push({staffIndex:i,monthIndex:m,value:v})})});
+try{await request('/api/leave/batch','PUT',{year:leaveYear,values:values});saveLeave(data,leaveYear);$('leave-status').textContent='Leave taken for '+leaveYear+' reset in database.'}
+catch(err){data=old;leaveData[leaveYear]=data;render();$('leave-status').textContent='Could not reset leave balances: '+err.message}};
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+document.querySelectorAll('nav button').forEach(function(x){x.setAttribute('aria-selected',x===b)});
+document.querySelectorAll('section').forEach(function(s){s.classList.toggle('on',s.id===b.dataset.t)})}});
+// check-in
+$('who').innerHTML=DEF.map(function(r,i){return '<option value="'+i+'">'+r[0]+'</option>'}).join('');
+$('dt').value=new Date().toISOString().slice(0,10);
+var lastAutoMonth=(function(){var d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)})();
+var lastAutoDate=$('dt').value;
+function autoAdvanceDates(){
+var now=new Date(),month=now.getFullYear()+'-'+p2(now.getMonth()+1);
+if(month!==lastAutoMonth){lastAutoMonth=month;$('am').value=month;att()}
+var date=now.getFullYear()+'-'+p2(now.getMonth()+1)+'-'+p2(now.getDate());
+if($('dt').value===lastAutoDate)$('dt').value=date;
+lastAutoDate=date
+}
+window.setInterval(autoAdvanceDates,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)autoAdvanceDates()});
+var cur=null;
+function mins(t){var p=t.split(':');return +p[0]*60+ +p[1]}
+$('calc').onclick=function(){
+if(!$('ci').value||!$('st').value){$('res').textContent='Enter both the shift start and the check-in time.';return}
+var late=mins($('ci').value)-mins($('st').value),d=0,s;
+if(late<1){s='On time. No deduction.'}
+else{d=late>60?2:late>30?1:0.5;s='Late by <b>'+late+' min</b>. Deduct <b>'+d+' day'+(d===1?'':'s')+'</b>.'}
+cur={i:+$('who').value,date:$('dt').value,ci:$('ci').value,late:Math.max(late,0),d:d};
+$('res').innerHTML=s;$('add').disabled=false;$('add').textContent=d?'Add '+d+' day deduction to leave balance':'Save to log'};
+$('add').onclick=async function(){
+if(!cur)return;var saved=cur;$('add').disabled=true;
+try{var result=await request('/api/checkins','POST',{staffIndex:saved.i,date:saved.date,checkin:saved.ci,late:saved.late});
+var m=new Date(saved.date+'T00:00:00').getMonth(),y=+saved.date.slice(0,4);leaveData[y][saved.i][2][m]=result.updatedLeave;saveLeave(leaveData[y],y);data=leaveData[leaveYear];
+log.unshift(result.logEntry);sv(KL,log);cur=null;$('res').textContent='Saved to database.';render();rlog()}
+catch(err){$('add').disabled=false;$('res').textContent='Could not save check-in: '+err.message}};
+function rlog(){
+var h='<tr><th>Date</th><th>Staff</th><th>Check-in</th><th>Minutes late</th><th>Deducted (days)</th></tr>';
+if(!log.length)h+='<tr><td colspan="5">No check-ins logged yet. Calculate one above and save it.</td></tr>';
+log.forEach(function(l){h+='<tr><td>'+l.date+'</td><td>'+DEF[l.i][0]+'</td><td>'+l.ci+'</td><td>'+l.late+'</td><td>'+l.d+'</td></tr>'});
+$('log').innerHTML=h}
+$('clr').onclick=async function(){$('clr').disabled=true;
+try{await request('/api/checkins','DELETE');log=[];sv(KL,log);rlog();$('res').textContent='Check-in log cleared from database.'}
+catch(err){$('res').textContent='Could not clear check-in log: '+err.message}
+$('clr').disabled=false};
+$('lgd').innerHTML=LEG.map(function(l,i){return '<div><span>'+(i+1)+'</span><span class="sw" style="background:'+l[0]+(l[0]==='#000'?';color:#fff':'')+'">'+l[1]+'</span><span>'+l[2]+'</span></div>'}).join('');
+var AT={11:[". A 09:35 08:42 . W W . A 10:00*5 O 10:00*6 . P P P 10:00*3 . 10:00",". 09:50 10:00*5 . 10:00*6 O 10:00*6 . P P P 10:00*3 . 10:20",". 08:35 08:40 08:38 07:44 A 08:33 . 08:29 08:29 08:32 08:31 08:35 08:27 O 08:36 08:41 A 08:44 08:30 08:30 . P P P 08:38 08:34 08:34 . .",". 08:30 08:42 08:30 09:07 08:38 09:00 . 08:23 08:21 08:37 08:40 08:40 08:40 . A 08:45 08:36 08:23 08:30 08:39 . P P P 08:31 08:30 08:30 . 08:40",". A*6 . 10:00*3 10:11 10:27 09:13 . 10:14 10:00 10:03 10:05 10:00 09:00 . P P P 10:08 10:03 09:00 . 10:00",". 08:30*6 . 08:30*6 . 08:30*6 . P P P 08:30*3 . 08:30",". 08:30 08:47 08:27 08:31 08:30 08:28 . 08:30 08:21 08:22 08:30 08:30 A . A 08:26 08:28 08:26 08:27 08:27 . P P P 08:27 08:21 08:30 . 08:30",". 08:30*5 . . 08:30*5 . . 08:30*5 . . P P P 08:30 08:30 . . 08:30"],12:["10:00 09:32 08:38 09:30 08:56 . 08:30 .*24",".*31","08:30 08:38 08:30 .*6 A A A .*19","08:28 08:40 09:10 09:10 08:50 . 08:15 08:45 .*3 H . A .*17","10:00 10:12 10:08 10:00 09:00 . 10:00 .*23 A","08:30*5 .*26","08:28 08:27 08:30 08:28 08:29 . 08:29 08:29 .*23",".*31"]};
+var SS=[600,600,510,510,600,510,510,510],DN=['Su','Mo','Tu','We','Th','Fr','Sa'];
+function ex(s){var o=[];s.split(' ').forEach(function(t){var p=t.split('*');for(var i=0;i<(+p[1]||1);i++)o.push(p[0])});return o}
+var KA='cg2026att',storedAE=ld(KA,null),AE={};
+if(storedAE&&typeof storedAE==='object')Object.keys(storedAE).forEach(function(k){
+var key=/^\d{4}-\d{2}$/.test(k)?k:'2026-'+p2(k);
+AE[key]=storedAE[k]});
+if(!Object.keys(AE).length){[11,12].forEach(function(m){AE['2026-'+p2(m)]=AT[m].map(ex)})}
+var NM={},ND={},TEAM='CG',TS={};
+function svA(){if(TEAM==='CG')sv(KA,AE)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
+var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function daysInMonth(year,month){return new Date(year,month,0).getDate()}
+function attendancePeriods(now){
+var periods={},d=new Date(now.getFullYear(),now.getMonth(),1);
+var endYear=now.getMonth()>=6?now.getFullYear()+1:now.getFullYear(),end=new Date(endYear,5,1);
+Object.keys(AE).forEach(function(k){if(/^\d{4}-\d{2}$/.test(k))periods[k]=true});
+for(;d<=end;d.setMonth(d.getMonth()+1))periods[d.getFullYear()+'-'+p2(d.getMonth()+1)]=true;
+$('period-range').textContent='Through June '+endYear;
+return Object.keys(periods).sort()
+}
+function att(){
+var sel=$('am'),pv=sel.value,now=new Date(),keys=attendancePeriods(now),today=now.getFullYear()+'-'+p2(now.getMonth()+1);
+keys.forEach(function(k){
+var parts=k.split('-'),year=+parts[0],month=+parts[1],days=daysInMonth(year,month);
+ND[k]=days;
+if(!AE[k])AE[k]=DEF.map(function(){return Array(days).fill('.')})
+});
+sel.innerHTML=keys.map(function(k){var p=k.split('-');return '<option value="'+k+'">'+MN[+p[1]-1]+' '+p[0]+'</option>'}).join('');
+sel.value=keys.indexOf(pv)>=0?pv:keys.indexOf(today)>=0?today:keys[keys.length-1];
+var parts=sel.value.split('-'),year=+parts[0],m=+parts[1],n=ND[sel.value],h='<tr><th class="name-head">Name</th>',d;
+for(d=1;d<=n;d++){var day=new Date(year,m-1,d).getDay(),todayCell=year===now.getFullYear()&&m===now.getMonth()+1&&d===now.getDate();
+h+='<th class="m'+(day===0||day===6?' weekend':'')+(todayCell?' today':'')+'">'+d+'<br>'+DN[day]+'</th>'}
+h+='<th>Worked</th><th>Late</th><th>Late ded.</th><th>AL</th><th>PH</th><th>WFH</th></tr>';
+AE[sel.value].forEach(function(row,i){
+var c=AE[sel.value][i],w=0,lt=0,ld2=0,al=0,ph=0,wf=0;
+h+='<tr><td class="nm">'+esc(NM[sel.value]&&NM[sel.value][i]||DEF[i]&&DEF[i][0]||'Staff '+(i+1))+'</td>';
+c.forEach(function(t,k){
+var dow=new Date(year,m-1,k+1).getDay(),bg='',tx='',fg='#000';
+if(t==='.'){bg=dow===0?'#76f9ff':dow===6?'#c6a77c':'';tx=''}
+else if(t==='A'){bg='#5b87e0';tx='AL';al++}
+else if(t==='H'){bg='#76ff4d';tx='\u00bdAL';al+=.5}
+else if(t==='P'){bg='#bfe0cf';tx='PH';ph++}
+else if(t==='W'){bg='#a9bfee';tx='WFH';wf++;w++}
+else if(t==='O'){bg='#ea3323';tx='OT';fg='#fff';w++}
+else if(t==='U'){bg='#ffff55';tx='**'}
+else if(t==='N'){bg='#ee33f5';tx='N'}
+else{tx=t;w++;var l=TEAM==='CG'&&SS[i]!=null?mins(t)-SS[i]:0;if(l>=1){lt++;ld2+=l>60?2:l>30?1:.5;bg='#f4a6a0'}}
+h+='<td contenteditable="true" data-i="'+i+'" data-k="'+k+'" class="'+(year===now.getFullYear()&&m===now.getMonth()+1&&k+1===now.getDate()?'today-cell':'')+'" style="'+(bg?'background:'+bg+';color:'+fg:'')+'">'+tx+'</td>'});
+h+='<td><b>'+w+'</b></td><td>'+lt+'</td><td class="'+(ld2>=2?'low':'')+'">'+ld2+'</td><td>'+al+'</td><td>'+ph+'</td><td>'+wf+'</td></tr>'});
+$('atb').innerHTML=h}
+$('am').onchange=att;
+var CODE={AL:'A',PH:'P',WFH:'W',OT:'O',H:'H','**':'U',N:'N','\u00bdAL':'H','':'.'};
+$('atb').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
+$('atb').addEventListener('focusout',function(e){var t=e.target;if(t.dataset.k==null)return;
+var key=$('am').value,parts=key.split('-'),year=+parts[0],m=+parts[1],v=t.textContent.trim().toUpperCase(),old=AE[key][+t.dataset.i][+t.dataset.k],nv;
+if(CODE.hasOwnProperty(v))nv=CODE[v];else if(/^\d{1,2}[:.]\d{2}$/.test(v)){v=v.replace('.',':');nv=(v.length<5?'0':'')+v}else nv=old;
+if(nv!==old){AE[key][+t.dataset.i][+t.dataset.k]=nv;svA();request('/api/attendance','PUT',{year:year,month:m,staffIndex:+t.dataset.i,dayIndex:+t.dataset.k,value:nv}).then(function(){$('ss').textContent='Attendance saved to database.'}).catch(function(err){AE[key][+t.dataset.i][+t.dataset.k]=old;svA();att();$('ss').textContent='Could not save attendance: '+err.message})}att()});
+function ss(t){$('ss').textContent=t}
+function p2(x){x=String(x);return(x.length<2?'0':'')+x}
+function tk(v){v=String(v==null?'':v).trim().toUpperCase();
+if(!v||v==='O')return'.';if(v==='***')return'A';if(v==='*PH*'||v==='*P*')return'P';if(v==='*WFH*'||v==='WFH')return'W';if(v==='OT')return'O';if(v==='**')return'U';if(v==='N')return'N';
+var m=v.match(/^(\d{1,2}):(\d{2})(:\d{2})?$/);if(m)return p2(m[1])+':'+m[2];
+m=v.match(/^(\d{1,2})(\d{2})$/);if(m)return p2(m[1])+':'+m[2];return'.'}
+function vals(r){var p=r&&r.payload;return p&&p.values?p.values:[]}
+function applyAtt(att){var got=0;Object.keys(att||{}).forEach(function(k){var a=att[k];if(!a||!a.rows||!a.rows.length)return;var key=a.year+'-'+p2(a.month);AE[key]=a.rows;NM[key]=a.names;ND[key]=a.days;got++});return got}
+function applyLeave(byYear){var count=0;LEAVE_YEARS.forEach(function(year){
+var rows=byYear&&byYear[year];if(!Array.isArray(rows)||rows.length!==DEF.length)return;
+leaveData[year]=rows.map(function(r){return [r.name,r.annual,r.months]});saveLeave(leaveData[year],year);count++});
+data=leaveData[leaveYear];return count}
+function applyLog(rows){log=(rows||[]).slice();sv(KL,log);rlog()}
+async function sync(){
+ss('Syncing from database...');$('sy').disabled=true;
+try{
+var result=await request('/api/sync','GET');
+var na=applyAtt(result.attendance),nb=applyLeave(result.leave);
+if(na){svA()}
+applyLog(result.log);
+render();att();
+ss(na||nb?'Synced from database at '+new Date().toLocaleTimeString()+'.':'Connected, but there is no attendance or leave data yet.')
+}catch(e){ss('Database unavailable: '+e.message+' Saved browser data is still available.')}
+$('sy').disabled=false}
+$('sy').onclick=sync;
+$('sy2').onclick=function(){$('sy').click()};
+request('/api/session','GET').then(function(user){
+if(!user.authenticated){window.location='/login?expired=1';return}
+$('un').textContent=user.email;$('logout').hidden=false;sync()
+}).catch(function(err){$('ss').textContent='Could not validate sign-in: '+err.message});
+$('logout').onclick=async function(){
+var button=$('logout');button.disabled=true;
+try{await request('/api/logout','POST');window.location='/login'}
+catch(err){$('ss').textContent='Could not sign out: '+err.message}
+button.disabled=false};
+function filt(){var q=$('q').value.trim().toLowerCase();['atb','tbl','log'].forEach(function(id){Array.prototype.forEach.call($(id).rows,function(r){if(r.querySelector('th'))return;r.style.display=!q||r.textContent.toLowerCase().indexOf(q)>=0?'':'none'})})}
+$('q').oninput=filt;['atb','tbl','log'].forEach(function(id){new MutationObserver(filt).observe($(id),{childList:true})});
+att();
+render();rlog();
+})();
+</script>
+</body>
+</html>

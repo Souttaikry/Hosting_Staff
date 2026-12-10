@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in | CG Staff Check-In</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="Styles.css">
+</head>
+<body>
+<main class="login-page">
+<div class="gc">
+<h2>OG Staff Check-In</h2>
+<p id="message">Sign in with your email address.</p>
+<form id="auth-form">
+<label>Email<input id="email" type="email" autocomplete="username" maxlength="254" required></label>
+<div class="password-group"><label for="password">Password</label><div class="password-field"><input id="password" type="password" autocomplete="current-password" required><button class="password-toggle" id="password-toggle" type="button" aria-pressed="false">Show</button></div></div>
+<button class="btn" id="submit" type="submit">Sign in</button>
+</form>
+<button class="btn g" id="toggle" type="button">Create an account</button>
+<p id="status" role="status"></p>
+</div>
+</main>
+<script>
+(function(){
+var mode='login';
+var $=function(id){return document.getElementById(id)};
+async function request(path,method,payload){
+var response=await fetch(path,{method:method,headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
+var result=await response.json();
+if(!response.ok)throw new Error(result.error||'Request failed.');
+return result
+}
+function setMode(next){
+mode=next;
+$('message').textContent=mode==='register'?'Create an account with any email address.':'Sign in with your email address.';
+$('submit').textContent=mode==='register'?'Create account':'Sign in';
+$('toggle').textContent=mode==='register'?'I already have an account':'Create an account';
+$('password').autocomplete=mode==='register'?'new-password':'current-password';
+if(mode==='register')$('password').setAttribute('minlength','13');
+else $('password').removeAttribute('minlength');
+}
+$('toggle').onclick=function(){setMode(mode==='login'?'register':'login')};
+$('password-toggle').onclick=function(){
+var visible=$('password').type==='password';
+$('password').type=visible?'text':'password';
+$('password-toggle').textContent=visible?'Hide':'Show';
+$('password-toggle').setAttribute('aria-pressed',String(visible));
+};
+$('auth-form').onsubmit=async function(event){
+event.preventDefault();
+var submit=$('submit');submit.disabled=true;
+try{
+await request(mode==='register'?'/api/register':'/api/login','POST',{email:$('email').value.trim(),password:$('password').value});
+window.location.replace('/');
+}catch(error){$('status').textContent=error.message}
+submit.disabled=false;
+};
+async function checkSession(){
+try{var result=await request('/api/session','GET');if(result.authenticated)window.location.replace('/')}
+catch(error){$('status').textContent='Could not check sign-in: '+error.message}
+}
+if(new URLSearchParams(window.location.search).has('expired'))$('status').textContent='Please sign in to continue.';
+checkSession();
+})();
+</script>
+</body>
+</html>
