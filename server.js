@@ -492,7 +492,7 @@ async function fetchSheetAttendance(staffRows) {
     const dateHeaderRow = rows[titleIndex + 1] || [];
     const dateLabels = [];
     const dateColumns = [];
-    for (let columnIndex = 6; columnIndex < dateHeaderRow.length; columnIndex += 1) {
+    for (let columnIndex = 7; columnIndex < dateHeaderRow.length; columnIndex += 1) {
       const sheetDay = Number(String(dateHeaderRow[columnIndex] || "").trim());
       if (Number.isInteger(sheetDay) && sheetDay >= 1) {
         dateLabels[sheetDay - 1] = sheetDay;
