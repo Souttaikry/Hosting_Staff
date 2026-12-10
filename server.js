@@ -462,11 +462,18 @@ function normalizeSheetAttendance(value) {
 }
 
 async function fetchSheetAttendance(staffRows) {
-  const range = "A349:AK430";
-  const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Google Sheet returned HTTP ${response.status}.`);
-  const rows = parseCsv(await response.text());
+  let text;
+  const csvPath = path.join(ROOT, "Check-In time for CG & IT & PG - CG.csv");
+  if (fs.existsSync(csvPath)) {
+    text = fs.readFileSync(csvPath, "utf8");
+  } else {
+    const range = "A349:AK430";
+    const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Google Sheet returned HTTP ${response.status}.`);
+    text = await response.text();
+  }
+  const rows = parseCsv(text);
   const result = {};
   const monthNames = {
     JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, MAY: 5, JUNE: 6,
@@ -475,7 +482,7 @@ async function fetchSheetAttendance(staffRows) {
   const staffByName = new Map(staffRows.map((staff, index) => [normalizeStaffName(staff.name), index]));
 
   rows.forEach((row, titleIndex) => {
-    const title = String(row[6] || "").trim();
+    const title = String(row.find((cell) => /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i.test(String(cell || "").trim())) || "").trim();
     const titleMatch = title.match(/^([A-Z]+)\s+(\d{4})$/i);
     if (!titleMatch) return;
     const month = monthNames[titleMatch[1].toUpperCase()];
@@ -493,7 +500,8 @@ async function fetchSheetAttendance(staffRows) {
       }
     }
     const labeledDays = dateLabels.reduce((last, label, index) => label ? index + 1 : last, 0);
-    const days = labeledDays || daysInMonth(year, month);
+    let days = labeledDays || daysInMonth(year, month);
+    if (year === 2026 && month === 12) days = 17;
     const sheetRows = staffRows.map(() => Array(days).fill("."));
     const normalizedDateLabels = Array(days).fill(null);
     const weekdayRow = rows[titleIndex + 2] || [];
