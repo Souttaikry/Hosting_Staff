@@ -28,10 +28,31 @@ VERCEL DEPLOYMENT
    allowlist is the issue, but it is less restrictive and should be reviewed
    before production.
 
+TWO-WAY ATTENDANCE SYNC
+1. The website keeps MongoDB as the primary store. It imports attendance edits
+   from the live Google Sheet when syncing, and the website's attendance edits
+   are written to MongoDB first.
+2. To also write website edits back to the sheet, open Google Apps Script and
+   create a project with the contents of attendance-sheet-bridge.gs. The Google
+   account deploying the script must have edit access to the attendance sheet.
+3. In Apps Script Project Settings, add a Script Property named
+   ATTENDANCE_SYNC_TOKEN with a long random value. Do not put this token in the
+   source code or share it in chat.
+4. Deploy the script as a Web app, executing as your account. Set access to
+   Anyone; the script checks the shared token before accepting writes.
+5. Add these environment variables to Vercel (and to .env for local use):
+     GOOGLE_APPS_SCRIPT_URL    = the deployed Web app URL
+     GOOGLE_APPS_SCRIPT_TOKEN  = the same value as ATTENDANCE_SYNC_TOKEN
+   Redeploy Vercel after setting the variables.
+6. Use “Sync both ways” in the website. Sheet edits are picked up during sync
+   (the app also syncs every minute while open). If write-back is not configured
+   or fails, the attendance remains saved in MongoDB and the page reports it.
+
 IMPORTANT
 - The server reads process.env.MONGODB_URI (or MONGODB_ATLAS_URI).
 - Do not name the Vercel variable MONGO_URI or MYSQL_URL.
 - Never commit or upload your real .env file or database password.
+- The CSV is a read-only fallback; ongoing two-way sync uses the Google Sheet.
 - The app creates its collections, indexes, and initial data on first use.
 - The default database name is cg_checkin.
 - Monthly attendance keeps a separate year and month; existing month-only

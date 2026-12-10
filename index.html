@@ -63,7 +63,7 @@
 
 <section id="att" class="on">
 <div class="calendar-title"><div><h2>Attendance calendar</h2><p>Choose a month to view and update each staff member's attendance.</p></div><div class="calendar-actions"><span class="year-chip" id="period-range"></span></div></div>
-<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync from database</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
+<div class="row attendance-toolbar"><label>Month<select id="am"><option value="">Loading months...</option></select></label><button class="btn" id="sy">Sync both ways</button><span id="ss" class="note" style="margin:0" role="status"></span></div>
 <p class="note" style="margin:0 0 8px">Click a cell to type or paste a time (8:35) or a code (AL, PH, WFH, OT, H for half AL, or leave empty), then press Enter. Pasted ranges are saved automatically. Totals and late marks update instantly.</p>
 <div class="box scroll"><table id="atb" class="at" style="min-width:1350px"></table></div>
 <p class="note">Data is stored in MongoDB Atlas. OG times and codes were first copied from your sheet screenshot. Late is counted from each person's shift start (10:00 for Pich Veasna, Sou Soytry and Phin Chanveasna; 08:30 for the others) using your lateness rule. Sunday is shown as OFF and Saturday as half off. Nov 29 and 30 for Theng Sorida were hard to read and are left blank.</p>
@@ -306,13 +306,14 @@ var previous=changes.map(function(change){return{staffIndex:change.staffIndex,da
 changes.forEach(function(change){AE[key][change.staffIndex][change.dayIndex]=change.value});
 svA();att();ss('Saving attendance to database...');
 try{
+var result;
 if(changes.length===1){
 var change=changes[0];
-await request('/api/attendance','PUT',{year:year,month:month,staffIndex:change.staffIndex,dayIndex:change.dayIndex,value:change.value})
+result=await request('/api/attendance','PUT',{year:year,month:month,staffIndex:change.staffIndex,dayIndex:change.dayIndex,value:change.value})
 }else{
-await request('/api/attendance/batch','PUT',{year:year,month:month,values:AE[key]})
+result=await request('/api/attendance/batch','PUT',{year:year,month:month,values:AE[key]})
 }
-ss('Attendance saved to database.')
+ss(result.sheetSynced?'Attendance saved to MongoDB and Google Sheet.':'Attendance saved to MongoDB, but sheet sync is pending: '+result.sheetError)
 }catch(error){
 previous.forEach(function(change){AE[key][change.staffIndex][change.dayIndex]=change.value});
 svA();att();ss('Could not save attendance: '+error.message)
@@ -381,6 +382,7 @@ if(result.sheetSource==='Google Sheet')ss('Synced live Google Sheet at '+syncTim
 else if(result.sheetSource==='local CSV fallback')ss('Google Sheet unavailable; using local CSV. Last sync '+syncTime+'.');
 else if(result.sheetSource==='unavailable')ss('Attendance sheet unavailable; database data synced at '+syncTime+'.');
 else ss(na||nb?'Synced from database at '+syncTime+'.':'Connected, but there is no attendance or leave data yet.')
+if(result.sheetWriteback&&!result.sheetWriteback.sheetSynced)ss($('ss').textContent+' Sheet write-back pending: '+result.sheetWriteback.sheetError)
 }catch(e){ss('Database unavailable: '+e.message+' Saved browser data is still available.')}
 $('sy').disabled=false;syncInProgress=false}
 $('sy').onclick=sync;

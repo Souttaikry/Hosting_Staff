@@ -257,6 +257,10 @@ async function initDatabase() {
     );
 
     if (await nextDb.collection("staff").countDocuments() === 0) await seed(nextDb);
+    await attendanceCollection.updateMany(
+      { syncOrigin: { $exists: false } },
+      { $set: { syncOrigin: "database" } },
+    );
     const staffRows = await nextDb.collection("staff").find().toArray();
     const entitlements = staffRows.flatMap((staff) => [
       { staffIndex: staff.staffIndex, leaveYear: 2026, annualLeave: staff.annualLeave },
@@ -463,7 +467,7 @@ function normalizeSheetAttendance(value) {
 
 async function fetchSheetAttendance(staffRows) {
   const csvPath = path.join(ROOT, "Check-In time for CG & IT & PG - CG.csv");
-  const range = "A349:AK430";
+  const range = "A349:AL430";
   const url = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_GID}&range=${encodeURIComponent(range)}&cacheBust=${Date.now()}`;
   let text;
   let source;
@@ -542,6 +546,74 @@ async function fetchSheetAttendance(staffRows) {
   return { attendance: result, source };
 }
 
+function getAttendanceSheetWriteConfig() {
+  const endpoint = (process.env.GOOGLE_APPS_SCRIPT_URL || "").trim();
+  const token = (process.env.GOOGLE_APPS_SCRIPT_TOKEN || "").trim();
+  if (!endpoint && !token) {
+    return { configured: false, error: "Google Sheets write-back is not configured." };
+  }
+  if (!endpoint || !token) {
+    return {
+      configured: false,
+      error: "Set both GOOGLE_APPS_SCRIPT_URL and GOOGLE_APPS_SCRIPT_TOKEN.",
+    };
+  }
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== "https:") {
+      return { configured: false, error: "Google Apps Script URL must use HTTPS." };
+    }
+  } catch (error) {
+    return { configured: false, error: "GOOGLE_APPS_SCRIPT_URL must be a valid URL." };
+  }
+  return { configured: true, endpoint, token };
+}
+
+async function writeAttendanceToSheet(changes) {
+  const config = getAttendanceSheetWriteConfig();
+  if (!config.configured) {
+    return { sheetSynced: false, sheetError: config.error };
+  }
+  if (!changes.length) return { sheetSynced: true };
+
+  try {
+    const staffIndexes = Array.from(new Set(changes.map((change) => change.staffIndex)));
+    const staffRows = await db.collection("staff")
+      .find({ staffIndex: { $in: staffIndexes } })
+      .toArray();
+    const staffByIndex = new Map(staffRows.map((staff) => [staff.staffIndex, staff]));
+    const updates = changes.map((change) => {
+      const staff = staffByIndex.get(change.staffIndex);
+      if (!staff) throw new Error(`Staff member ${change.staffIndex + 1} was not found.`);
+      return {
+        year: change.year,
+        month: change.month,
+        day: change.dayIndex + 1,
+        staffName: staff.name,
+        value: change.value,
+      };
+    });
+    const response = await fetch(config.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: config.token, updates }),
+    });
+    const resultText = await response.text();
+    let result;
+    try {
+      result = JSON.parse(resultText);
+    } catch (error) {
+      throw new Error("Google Apps Script returned an invalid response.");
+    }
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || `Google Apps Script returned HTTP ${response.status}.`);
+    }
+    return { sheetSynced: true };
+  } catch (error) {
+    return { sheetSynced: false, sheetError: error.message };
+  }
+}
+
 // ---------- data operations ----------
 
 async function syncData() {
@@ -573,9 +645,11 @@ async function syncData() {
   });
 
   const attendance = {};
+  const attendanceByCell = new Map();
   attendanceRows.forEach((row) => {
     const year = row.year || YEAR;
     const key = year + "-" + String(row.month).padStart(2, "0");
+    attendanceByCell.set(`${year}-${row.month}-${row.staffIndex}-${row.day}`, row);
     const monthData = attendance[key] || (attendance[key] = {
       year,
       month: row.month,
@@ -588,31 +662,106 @@ async function syncData() {
     }
   });
   let sheetSource = "unavailable";
+  let sheetWriteback = null;
+  let sheetImport;
   try {
-    const sheetImport = await fetchSheetAttendance(staffRows);
+    sheetImport = await fetchSheetAttendance(staffRows);
     sheetSource = sheetImport.source;
+  } catch (error) {
+    console.warn("Google Sheet attendance import unavailable:", error.message);
+  }
+  if (sheetImport) {
+    const pendingSheetWrites = [];
+    const databaseUpdates = [];
     Object.values(sheetImport.attendance).forEach((monthData) => {
       const key = monthData.year + "-" + String(monthData.month).padStart(2, "0");
       const databaseMonth = attendance[key];
-      if (databaseMonth) {
-        monthData.rows.forEach((row, staffIndex) => {
-          row.forEach((value, dayIndex) => {
-            if (value === "." && databaseMonth.rows[staffIndex] &&
-                databaseMonth.rows[staffIndex][dayIndex] !== undefined) {
-              row[dayIndex] = databaseMonth.rows[staffIndex][dayIndex];
+      monthData.rows.forEach((row, staffIndex) => {
+        row.forEach((value, dayIndex) => {
+          const recordKey = `${monthData.year}-${monthData.month}-${staffIndex}-${dayIndex}`;
+          const databaseRow = attendanceByCell.get(recordKey);
+
+          if (sheetSource !== "Google Sheet") {
+            if (databaseRow && databaseRow.value !== ".") row[dayIndex] = databaseRow.value;
+            else if (value === "." && databaseMonth && databaseMonth.rows[staffIndex]) {
+              row[dayIndex] = databaseMonth.rows[staffIndex][dayIndex] || ".";
             }
-          });
+            return;
+          }
+
+          if (databaseRow &&
+              (databaseRow.syncOrigin === "database" || databaseRow.syncOrigin === "website")) {
+            if (databaseRow.value === value) {
+              databaseUpdates.push({
+                updateOne: {
+                  filter: {
+                    year: monthData.year,
+                    month: monthData.month,
+                    staffIndex,
+                    day: dayIndex,
+                  },
+                  update: { $unset: { syncOrigin: "" } },
+                },
+              });
+            } else {
+              row[dayIndex] = databaseRow.value;
+              pendingSheetWrites.push({
+                year: monthData.year,
+                month: monthData.month,
+                staffIndex,
+                dayIndex,
+                value: databaseRow.value,
+              });
+            }
+            return;
+          }
+
+          if (value !== ".") {
+            if (!databaseRow || databaseRow.value !== value) {
+              const document = {
+                year: monthData.year,
+                month: monthData.month,
+                staffIndex,
+                day: dayIndex,
+                value,
+                syncOrigin: "sheet",
+                updatedAt: new Date(),
+              };
+              databaseUpdates.push({
+                updateOne: {
+                  filter: { year: monthData.year, month: monthData.month, staffIndex, day: dayIndex },
+                  update: { $set: document },
+                  upsert: true,
+                },
+              });
+              attendanceByCell.set(recordKey, document);
+            }
+          } else if (databaseRow && databaseRow.value !== ".") {
+            row[dayIndex] = databaseRow.value;
+            pendingSheetWrites.push({
+              year: monthData.year,
+              month: monthData.month,
+              staffIndex,
+              dayIndex,
+              value: databaseRow.value,
+            });
+          }
         });
-      }
+      });
       attendance[key] = monthData;
     });
-  } catch (error) {
-    console.warn("Google Sheet attendance import unavailable:", error.message);
+    if (databaseUpdates.length) {
+      await db.collection("attendance").bulkWrite(databaseUpdates);
+    }
+    if (sheetSource === "Google Sheet") {
+      sheetWriteback = await writeAttendanceToSheet(pendingSheetWrites);
+    }
   }
 
   return {
     attendance,
     sheetSource,
+    sheetWriteback,
     leave,
     log: logRows.map((row) => ({
       i: row.staffIndex,
@@ -634,10 +783,13 @@ async function writeAttendance(body) {
   }
   await db.collection("attendance").updateOne(
     { year, month, staffIndex, day: dayIndex },
-    { $set: { value } },
+    { $set: { value, syncOrigin: "website", updatedAt: new Date() } },
     { upsert: true },
   );
-  return { ok: true };
+  const sheetWriteback = await writeAttendanceToSheet([
+    { year, month, staffIndex, dayIndex, value },
+  ]);
+  return { ok: true, ...sheetWriteback };
 }
 
 async function writeAttendanceBatch(body) {
@@ -655,14 +807,21 @@ async function writeAttendanceBatch(body) {
       operations.push({
         updateOne: {
           filter: { year, month, staffIndex, day: dayIndex },
-          update: { $set: { value } },
+          update: { $set: { value, syncOrigin: "website", updatedAt: new Date() } },
           upsert: true,
         },
       });
     });
   });
   if (operations.length) await db.collection("attendance").bulkWrite(operations);
-  return { ok: true };
+  const changes = [];
+  values.forEach((staffValues, staffIndex) => {
+    staffValues.forEach((value, dayIndex) => {
+      changes.push({ year, month, staffIndex, dayIndex, value });
+    });
+  });
+  const sheetWriteback = await writeAttendanceToSheet(changes);
+  return { ok: true, ...sheetWriteback };
 }
 
 async function writeLeave(body) {
